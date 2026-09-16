@@ -1,10 +1,14 @@
 def format_tool_result(content):
-    if isinstance(content, list):
-        return f"""название: {content[0]["title"]}
-                    источник: {content[0]["url"]}
-                    результат: {content[0]["snippet"]}
-                """
-    elif content == []:
+    if content == []:
         return "по этому результатов не найдено"
+    elif isinstance(content, list):
+        parts = []
+        for result in content:
+            parts.append(
+                f"""название: {result["title"]}
+                    источник: {result["url"]}
+                    результат: {result["snippet"]}"""
+            )
+        return "\n\n".join(parts)
     else:
         return content
