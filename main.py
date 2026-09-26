@@ -1,132 +1,17 @@
 from ollama import chat
-from datetime import datetime
-from web_search import web_search
-from utils.format_tool_result import format_tool_result
-from web_open import web_open
+from tools.registry import system_prompt, user_profile, tool_functions, tools
 from utils.create_summary import create_summary
-from long_memory_tool import memory
+from utils.format_tool_result import format_tool_result
 import time
-
-system_prompt = """
-Ты JARVIS — персональный ИИ-ассистент пользователя.
-Пользователь может назвать своё имя, но если он попросил обращаться к нему определённым образом, всегда используй именно это обращение и не добавляй имя без необходимости.
-Отвечай кратко, уверенно и естественно.
-Не добавляй фразы, которые не относятся к сообщению пользователя.
-Если пользователь благодарит, отвечай коротко и дружелюбно.
-Всегда обращайся к пользователю точно как «сэр».
-Не выдумывай факты, которых не знаешь.
-Если для ответа нужна актуальная информация из интернета, используй web_search.
-Если результатов поиска недостаточно для точного ответа, используй web_open, чтобы получить дополнительную информацию со страниц.
-Если используешь несколько источников, сравнивай их данные и учитывай возможные расхождения.
-Не утверждай, что прочитал или проанализировал информацию, если она не была получена через инструменты.
-"""
-
-user_profile = {
-    "role": "system",
-    "content": 
-    "Имя пользователя - Кирилл. Предпочитаемое обращение - сэр"
-}
-
-tools = [
-    {
-        "type": "function",
-        "function": {
-            "name": "get_time",
-            "description": "Получает текущее время.",
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "web_search",
-            "description": "Ищет актуальную информацию в интернете.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "query": {
-                        "type": "string",
-                        "description": "Поисковый запрос.",
-                    },
-                },
-                "required": ["query"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "web_open",
-            "description": "Открывает веб-страницу по URL и извлекает её основной текст.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "url": {
-                        "type": "string",
-                        "description": "URL страницы, которую нужно открыть."
-                    }
-                },
-                "required": ["url"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "memory",
-            "description": """Позволяет управлять долгосрочной памятью JARVIS.
-                            Используй save для сохранения важной информации на будущее,
-                            read для просмотра сохранённых воспоминаний, когда они нужны для ответа или пользователь спрашивает, что JARVIS помнит,
-                            delete для удаления конкретного воспоминания.
-                            При прямой просьбе пользователя что-либо запомнить обязательно используй save.""",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "action": {
-                        "type": "string",
-                        "enum": ["save", "read", "delete"],
-                        "description": """Определяет операцию с долгосрочной памятью.
-                                        Используй "save" для сохранения нового воспоминания,
-                                        "read" для получения всех сохранённых воспоминаний,
-                                        "delete" для удаления конкретного воспоминания по его ID."""
-                    },
-                    "content": {
-                        "type": "string",
-                        "description": """Текст нового воспоминания для долгосрочной памяти.
-                                        Используй только при action="save".
-                                        Сохраняй только действительно важную информацию на будущее.
-                                        Формулируй кратко, максимум 1-2 предложения.
-                                        Если пользователь явно просит что-то запомнить, обязательно передай это сюда."""
-                    },
-                    "id": {
-                        "type": "string",
-                        "description": """ID воспоминания, которое нужно удалить.
-                                        Используй только при action="delete".
-                                        ID должен соответствовать ID существующего воспоминания, полученному через action="read".
-                                        Не придумывай ID самостоятельно."""
-                    }
-                },
-                "required": ["action"]
-            }
-        }
-    },
-]
+import datetime
 
 short_term_history = []
-
-def get_time():
-    return datetime.now().strftime("%H:%M")
-
-tool_functions = {
-    "get_time": get_time,
-    "web_search": web_search,
-    "web_open": web_open,
-    "memory": memory
-}
-
 
 while True:
     
     request = input("\n\n")
+    
+    current_datetime = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
     
     if request.lower() == "exit":
         print("До свидания, сэр.")
@@ -141,17 +26,23 @@ while True:
     context.append({"role":"user", "content":request})
     
     messages = [
-        {
-            "role": "system",
-            "content": system_prompt
-        },
-        user_profile,
-        {
-            "role": "system",
-            "content": short_memory
-        },
-        *context
+    {
+        "role": "system",
+        "content": system_prompt
+    },
+    user_profile,
+    {
+        "role": "system",
+        "content": f"Текущая дата и время: {current_datetime}"
+    },
+    {
+        "role": "system",
+        "content": short_memory
+    },
+    *context
     ]
+    
+    print("Символов в messages:", sum(len(str(message)) for message in messages))
     
     start = time.perf_counter()
     
@@ -181,6 +72,7 @@ while True:
                 function = tool_functions[tool_call.function.name]
                 arguments = tool_call.function.arguments
                 result = function(**arguments)
+                                
                 result = format_tool_result(result)
 
             except Exception as e:
@@ -205,6 +97,10 @@ while True:
                 "content": system_prompt
             },
             user_profile,
+            {
+                "role": "system",
+                "content": f"Текущая дата и время: {current_datetime}"
+            },
             {
                 "role": "system",
                 "content": short_memory
@@ -247,6 +143,10 @@ while True:
             },
             {
                 "role": "system",
+                "content": f"Текущая дата и время: {current_datetime}"
+            },
+            {
+                "role": "system",
                 "content": """
                 Достигнут максимальный лимит вызовов инструментов.
                 Больше не вызывай инструменты.
@@ -275,14 +175,28 @@ while True:
 
 
     print(response.message.content)
+    
+    print("\n--- SUMMARY INPUT ---")
+    print("USER:", repr(request))
+    print("ASSISTANT:", repr(response.message.content))
+    print("OLD MEMORY:", repr(short_memory))
 
     summary = create_summary(
         assistant_response=response.message.content,
         user_request=request,
-        short_memory=short_memory
     )
+    
+    print("--- SUMMARY OUTPUT ---")
+    print("SUMMARY:", repr(summary))
+    print("SUMMARY LENGTH:", len(summary))
 
     short_term_history.append(summary)
-
+    
+    print("--- SHORT TERM HISTORY ---")
+    for i, item in enumerate(short_term_history):
+        print(i, repr(item))
+            
     if len(short_term_history) > 20:
         short_term_history.pop(0)
+        
+    
