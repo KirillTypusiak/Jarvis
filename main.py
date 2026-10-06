@@ -1,10 +1,12 @@
 from ollama import chat
 from tools.registry import system_prompt, user_profile, tool_functions, tools
+from utils.conversation_memory import build_conversation_memory
 from utils.create_summary import create_summary
 from utils.format_tool_result import format_tool_result
 import time
 import datetime
 
+conversation_history = []
 short_term_history = []
 
 while True:
@@ -17,11 +19,18 @@ while True:
         print("До свидания, сэр.")
         break
     
-    context = []
+    context = [{
+        "role": "system",
+        "content": f"Текущая дата и время: {current_datetime}"
+    },]
+    
+    conversation_memory = build_conversation_memory(conversation_history=conversation_history)
     
     short_memory = ""
     for element in short_term_history:
         short_memory += f"{element}\n"
+        
+    
             
     context.append({"role":"user", "content":request})
     
@@ -33,12 +42,9 @@ while True:
     user_profile,
     {
         "role": "system",
-        "content": f"Текущая дата и время: {current_datetime}"
-    },
-    {
-        "role": "system",
         "content": short_memory
     },
+    *conversation_memory,
     *context
     ]
     
@@ -53,9 +59,23 @@ while True:
         think=False,
         options={
             "num_predict": 1024,
-        }
+            "num_ctx": 8192
+        },
+        keep_alive = -1
     )
-    # print(response)
+    
+    print("\n--- OLLAMA STATS ---")
+    print("prompt_eval_count:", response.prompt_eval_count)
+    print("eval_count:", response.eval_count)
+    print("done_reason:", response.done_reason)
+    print(
+        "prompt_eval_sec:",
+        round(response.prompt_eval_duration / 1_000_000_000, 2)
+    )
+    print(
+        "eval_sec:",
+        round(response.eval_duration / 1_000_000_000, 2)
+    )
     
     print(f"\n\nПервый Qwen: {time.perf_counter() - start:.2f} сек.\n\n")
     
@@ -67,27 +87,43 @@ while True:
         for tool_call in response.message.tool_calls:
             if count >= 5:
                 break
-
+            
+            tool_result = None
             try:
                 function = tool_functions[tool_call.function.name]
                 arguments = tool_call.function.arguments
                 result = function(**arguments)
+                
+                if tool_call.function.name == "web_search":
+                    print("\n--- WEB SEARCH RESULT ---")
+                    print(result)
+
                                 
                 result = format_tool_result(result)
+                
+                tool_result = {
+                    "role": "tool",
+                    "tool_name": tool_call.function.name,
+                    "content": result
+                }
+                
+                if tool_call.function.name == "web_open":
+                    tool_result["summary"] = create_summary(
+                        summarizer=True,
+                        summarize_content=result
+                    )
+                    tool_result["url"] = tool_call.function.arguments["url"]
 
             except Exception as e:
                 result = f"Ошибка при выполнении инструмента {tool_call.function.name}: {e}"
 
-            context.append({
-                "role": "tool",
-                "tool_name": tool_call.function.name,
-                "content": result
-            })
+            if tool_result:
+                context.append(tool_result)
 
             print(f"Tool: {tool_call.function.name}")
             count += 1
 
-        # Если лимит достигнут, больше tools не выполняем
+
         if count >= 5:
             break
 
@@ -99,12 +135,9 @@ while True:
             user_profile,
             {
                 "role": "system",
-                "content": f"Текущая дата и время: {current_datetime}"
-            },
-            {
-                "role": "system",
                 "content": short_memory
             },
+            *conversation_memory,
             *context
         ]
 
@@ -116,9 +149,25 @@ while True:
             tools=tools,
             think=False,
             options={
-                "num_predict": 512,
-            }
+                "num_predict": -1,
+                "num_ctx": 8192
+            },
+            keep_alive = -1
         )
+        
+        print("\n--- OLLAMA STATS ---")
+        print("prompt_eval_count:", response.prompt_eval_count)
+        print("eval_count:", response.eval_count)
+        print("done_reason:", response.done_reason)
+        print(
+            "prompt_eval_sec:",
+            round(response.prompt_eval_duration / 1_000_000_000, 2)
+        )
+        print(
+            "eval_sec:",
+            round(response.eval_duration / 1_000_000_000, 2)
+        )
+        
 
         print(
             f"\n\nСледующий Qwen: "
@@ -128,7 +177,6 @@ while True:
         context.append(response.message)
 
 
-    # Если достигли лимита и Qwen всё ещё хочет вызвать tool
     if response.message.tool_calls and count >= 5:
 
         messages = [
@@ -143,16 +191,13 @@ while True:
             },
             {
                 "role": "system",
-                "content": f"Текущая дата и время: {current_datetime}"
-            },
-            {
-                "role": "system",
                 "content": """
                 Достигнут максимальный лимит вызовов инструментов.
                 Больше не вызывай инструменты.
                 Используй всю уже полученную информацию и сформируй окончательный ответ пользователю.
                 """
             },
+            *conversation_memory,
             *context
         ]
 
@@ -164,9 +209,28 @@ while True:
             tools=[],
             think=False,
             options={
-                "num_predict": 512,
-            }
+                "num_predict": -1,
+                "num_ctx": 8192
+            },
+            keep_alive = -1
         )
+        
+        print("\n--- OLLAMA STATS ---")
+        print("prompt_eval_count:", response.prompt_eval_count)
+        print("eval_count:", response.eval_count)
+        print("done_reason:", response.done_reason)
+        print(
+            "prompt_eval_sec:",
+            round(response.prompt_eval_duration / 1_000_000_000, 2)
+        )
+        print(
+            "eval_sec:",
+            round(response.eval_duration / 1_000_000_000, 2)
+        )
+        
+        
+        context.append(response.message)
+        
 
         print(
             f"\n\nФинальный Qwen после лимита: "
@@ -176,27 +240,64 @@ while True:
 
     print(response.message.content)
     
-    print("\n--- SUMMARY INPUT ---")
-    print("USER:", repr(request))
-    print("ASSISTANT:", repr(response.message.content))
-    print("OLD MEMORY:", repr(short_memory))
-
-    summary = create_summary(
-        assistant_response=response.message.content,
-        user_request=request,
+    print("\n--- MEMORY SIZE ---")
+    
+    print("system_prompt:", len(system_prompt))
+    print("user_profile:", len(str(user_profile)))
+    print("short_memory:", len(short_memory))
+    print("conversation_memory:", len(str(conversation_memory)))
+    print("current_context:", len(str(context)))
+    
+    print(
+    "TOTAL PROMPT CHARS:",
+    len(system_prompt)
+    + len(str(user_profile))
+    + len(str(short_memory))
+    + len(str(conversation_memory))
+    + len(str(context))
     )
-    
-    print("--- SUMMARY OUTPUT ---")
-    print("SUMMARY:", repr(summary))
-    print("SUMMARY LENGTH:", len(summary))
 
-    short_term_history.append(summary)
+    for i, message in enumerate(conversation_memory):
+        print(
+            i,
+            message.get("role"),
+            message.get("tool_name"),
+            len(str(message.get("content", "")))
+        )
     
-    print("--- SHORT TERM HISTORY ---")
-    for i, item in enumerate(short_term_history):
-        print(i, repr(item))
-            
-    if len(short_term_history) > 20:
-        short_term_history.pop(0)
+    # print("\n--- SUMMARY INPUT ---")
+    # print("USER:", repr(request))
+    # print("ASSISTANT:", repr(response.message.content))
+    # print("OLD MEMORY:", repr(short_memory))
+    
+    conversation_history.append(context)
+    
+    # print("\n--- CONTEXT ---")
+    # for item in context:
+    #     print(type(item))
+    #     print(item)
+    #     print()
+    
+    
+    if len(conversation_history) > 15:
+        
+        old_context = conversation_history[0]
+
+        user_request = old_context[1]["content"]
+        assistant_response = old_context[-1].content
+
+        summary = create_summary(
+            assistant_response=assistant_response,
+            user_request=user_request,
+        )
+
+        conversation_history.pop(0)
+        
+        if summary:
+            short_term_history.append(summary)
+
+        if len(short_term_history) > 40:
+            short_term_history.pop(0)
+        
         
     

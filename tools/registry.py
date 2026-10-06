@@ -2,6 +2,7 @@ from tools.web_search import web_search
 from tools.web_open import web_open
 from tools.long_memory_tool import memory
 from tools.mac_control import open_app, open_window, close_window, quit_app, focus_app, fullscreen_app
+from tools.file_tools import open_folder, open_file, find_file, find_folder
 
 user_profile = {
     "role": "system",
@@ -53,6 +54,15 @@ MAC:
 - close_window — закрыть окно без завершения приложения.
 - quit_app — полностью завершить приложение.
 - fullscreen_app — использовать при явной просьбе развернуть приложение.
+
+ФАЙЛЫ:
+- Если пользователь говорит «открой папку», «открой каталог» или «открой проект» — используй open_folder.
+- Если пользователь говорит «открой файл» или называет конкретный файл в контексте папки/проекта — используй open_file.
+- Если пользователь говорит «открой <название приложения>» без слов «папка», «файл», «каталог» или «проект» — речь идёт о приложении, используй open_app.
+- Не используй file tools для открытия приложений.
+- Не используй macOS app tools для открытия папок или файлов.
+- Если пользователь сообщает, что файл или папка не открылись, повторно используй соответствующий file tool, а не другой инструмент.
+- Если пользователь продолжает предыдущую операцию с файлом или папкой словами «1», «первый», «первый путь», «вторую», «поищи ещё раз», «открой ещё раз» и т.п., продолжай работу с соответствующим file tool. Не используй web_search.
 
 ОБЫЧНЫЙ РАЗГОВОР:
 - Приветствия, благодарность, прощание и обычный разговор не требуют инструментов.
@@ -264,6 +274,94 @@ tools = [
             },
         },
     },
+    
+    # {
+    #     "type": "function",
+    #     "function": {
+    #         "name": "find_file",
+    #         "description": (
+    #             "Ищет файл по имени. Если установлено текущее рабочее пространство,поиск выполняется в нём."
+    #         ),
+    #         "parameters": {
+    #             "type": "object",
+    #             "properties": {
+    #                 "query": {
+    #                     "type": "string",
+    #                     "description": "Название файла."
+    #                 }
+    #             },
+    #             "required": ["query"],
+    #         },
+    #     },
+    # },
+    
+    # {
+    #     "type": "function",
+    #     "function": {
+    #         "name": "find_folder",
+    #         "description": (
+    #             "Ищет папку по точному имени."
+    #         ),
+    #         "parameters": {
+    #             "type": "object",
+    #             "properties": {
+    #                 "name": {
+    #                     "type": "string",
+    #                     "description": "Название папки."
+    #                 }
+    #             },
+    #             "required": ["name"],
+    #         },
+    #     },
+    # },
+    
+    {
+        "type": "function",
+        "function": {
+            "name": "open_file",
+            "description": (
+                "Открывает файл в Visual Studio Code. Если найдено несколько файлов, сначала покажи пользователю варианты. После выбора варианта передай его номер в index."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Название файла."
+                    },
+                    "index": {
+                        "type": "integer",
+                        "description": "Номер выбранного варианта. Используй только если ранее найдено несколько файлов и пользователь выбрал конкретный номер."
+                    }
+                },
+                "required": [],
+            },
+        },
+    },
+    
+    {
+        "type": "function",
+        "function": {
+            "name": "open_folder",
+            "description": (
+                "Открывает папку в Visual Studio Code и делает её текущим рабочим пространством. Если найдено несколько папок, верни варианты для выбора. После выбора варианта передай его номер в index."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Название папки."
+                    },
+                    "index": {
+                        "type": "integer",
+                        "description": "Номер выбранного варианта. Используй только если ранее найдено несколько файлов и пользователь выбрал конкретный номер."
+                    }
+                },
+                "required": ["name"],
+            },
+        },
+    }
 ]
 
 tool_functions = {
@@ -276,4 +374,8 @@ tool_functions = {
     "focus_app": focus_app,
     "fullscreen_app": fullscreen_app,
     "open_window": open_window,
+    # "find_file"  : find_file,
+    # "find_folder": find_folder,
+    "open_file": open_file,
+    "open_folder": open_folder,
 }

@@ -1,6 +1,43 @@
 from ollama import chat
 
-def create_summary(user_request, assistant_response):
+def create_summary(user_request=None, assistant_response=None, summarizer=None, summarize_content=None):
+    print("CREATE SUMMARY CALLED")
+    if summarizer:
+        if summarizer and not summarize_content:
+            return
+        system_prompt = """
+        Ты сжимаешь страницу из интернета в очень краткое содержание.
+        
+        Используй только SUMMARIZE_CONTENT.
+        Сохраняй только наиболее важную информацию, максимально сжимая текст без потери существенного смысла.
+        Не добавляй новые факты и не делай предположений.
+        Верни только:
+            - краткую запись памяти максимум в 3 предложениях;
+        """
+        
+        messages = [
+            {
+                "role": "system",
+                "content": system_prompt
+            },
+            {
+                "role": "user",
+                "content": f"""
+                Контент страницы: {summarize_content}.
+                Сформируй краткое summery учитывая ВСЕ правила из данного текста"""
+            }
+        ]
+        
+        summary = chat(
+            model="qwen3.5:4B",
+            messages = messages,
+            think=False,
+            options={
+                "num_predict": 250,
+            }
+        )
+        
+        return summary.message.content
     
     system_prompt = """
     Ты создаёшь краткую запись для долгосрочной памяти.
@@ -44,3 +81,4 @@ def create_summary(user_request, assistant_response):
     # print(f"CREATE SUMMARY RAW: {summary}")
     # print(f"CREATE SUMMARY CONTENT: {summary.message.content}")
     return summary.message.content
+
