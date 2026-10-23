@@ -36,22 +36,27 @@ def open_app(app_name):
     )
     
     if result.returncode != 0:
-        print(f"Ошибка: {result.stderr.strip()}")
-        return f"Ошибка: {result.stderr.strip()}"
+        print(f"Ошибка открытия приложения: {result.stderr.strip()}")
+        return f"Ошибка открытия приложения: {result.stderr.strip()}"
+    elif result.stdout.strip() == "no_windows":
+        return open_window(app_name)
+    elif result.stdout.strip() == "success":
+        return f"{fullscreen_app(app_name)} {app_name} открыт."
 
-    status = result.stdout.strip()
-
-    if status == "success":
-        fullscreen_app(app_name)
-
-    return status
+    return f"Ошибка открытия приложения: {result.stdout.strip()}"
     
 def quit_app(app_name):
-    app_name = resolve_app(app_name=app_name)
-    subprocess.run(
-            ["osascript", "-e", f'tell application id "{app_name}" to quit']
+    app_id = resolve_app(app_name=app_name)
+    result = subprocess.run(
+            ["osascript", "-e", f'tell application id "{app_id}" to quit'],
+            capture_output=True,
+            text=True
         )
-    
+    if result.returncode == 0:
+        return f"{app_name} завершён."
+    else:
+        print(f"Ошибка при завершении приложения: {result.stderr.strip()}")
+        return f"Ошибка при завершении приложения: {result.stderr.strip()}"
 
 
 def focus_app(app_name):
@@ -184,4 +189,9 @@ def close_window(app_name):
 
     result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
     print(f"returncode={result.returncode}, stdout={result.stdout!r}, stderr={result.stderr!r}")
-    return result.stdout.strip() if result.returncode == 0 else f"Ошибка: {result.stderr.strip()}"
+    print(repr(f"{result.stdout.strip()} Ошибка при закрытии окна"))
+    return result.stdout.strip() if result.returncode == 0 else f"Ошибка при закрытии окна: {result.stderr.strip()}"
+
+
+# open_window("Safari")
+# print(open_app("Safari"))

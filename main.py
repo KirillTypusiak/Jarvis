@@ -1,23 +1,51 @@
-from ollama import chat
+from ollama import chat, Message
 from tools.registry import system_prompt, user_profile, tool_functions, tools
 from utils.conversation_memory import build_conversation_memory
 from utils.create_summary import create_summary
 from utils.format_tool_result import format_tool_result
 import time
 import datetime
+from voice.microphone import start_microphone
+from voice.speaker import speak
+from utils.fast_router import fast_router
 
 conversation_history = []
 short_term_history = []
+# cout = 0
 
 while True:
     
-    request = input("\n\n")
+    # request = start_microphone()
+    request = input("\n\n\nEnter the request:\n\n\n")
     
-    current_datetime = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
+    print(request)
+    
+    if request == "":
+        continue
     
     if request.lower() == "exit":
         print("До свидания, сэр.")
         break
+    
+    if not "jarvis" in request.lower() and not "джарвис" in request.lower() and not "джаруис" in request.lower():
+        continue
+    
+    answer = fast_router(request)
+    if answer:
+        if isinstance(answer, str):
+            print(f"Результат быстрой команды: {answer}")
+            speak(answer)
+            conversation_history.append([
+            {"role": "system", "content": f"Текущая дата и время: {datetime.datetime.now():%d.%m.%Y %H:%M}"},
+            {"role": "user", "content": request},
+            Message(role="assistant", content=answer),
+            ])
+            continue
+        
+    
+    
+    current_datetime = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
+    
     
     context = [{
         "role": "system",
@@ -113,12 +141,17 @@ while True:
                         summarize_content=result
                     )
                     tool_result["url"] = tool_call.function.arguments["url"]
+                    
+    
+            except Exception as err:
+                tool_result = {
+                    "role": "tool",
+                    "tool_name": tool_call.function.name,
+                    "content": f"Ошибка при выполнении инструмента {tool_call.function.name}: {err}"
+                }
+                print(err)
 
-            except Exception as e:
-                result = f"Ошибка при выполнении инструмента {tool_call.function.name}: {e}"
-
-            if tool_result:
-                context.append(tool_result)
+            context.append(tool_result)
 
             print(f"Tool: {tool_call.function.name}")
             count += 1
@@ -240,22 +273,31 @@ while True:
 
     print(response.message.content)
     
-    print("\n--- MEMORY SIZE ---")
+    start = time.perf_counter()
     
-    print("system_prompt:", len(system_prompt))
-    print("user_profile:", len(str(user_profile)))
-    print("short_memory:", len(short_memory))
-    print("conversation_memory:", len(str(conversation_memory)))
-    print("current_context:", len(str(context)))
+    speak(response.message.content)
     
     print(
-    "TOTAL PROMPT CHARS:",
-    len(system_prompt)
-    + len(str(user_profile))
-    + len(str(short_memory))
-    + len(str(conversation_memory))
-    + len(str(context))
-    )
+                f"\n\nОзвучка джарвиса: "
+                f"{time.perf_counter() - start:.2f} сек.\n\n"
+            )
+    
+    # print("\n--- MEMORY SIZE ---")
+    
+    # print("system_prompt:", len(system_prompt))
+    # print("user_profile:", len(str(user_profile)))
+    # print("short_memory:", len(short_memory))
+    # print("conversation_memory:", len(str(conversation_memory)))
+    # print("current_context:", len(str(context)))
+    
+    # print(
+    # "TOTAL PROMPT CHARS:",
+    # len(system_prompt)
+    # + len(str(user_profile))
+    # + len(str(short_memory))
+    # + len(str(conversation_memory))
+    # + len(str(context))
+    # )
 
     for i, message in enumerate(conversation_memory):
         print(
@@ -300,4 +342,4 @@ while True:
             short_term_history.pop(0)
         
         
-    
+    # cout += 1
