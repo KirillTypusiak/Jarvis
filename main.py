@@ -6,12 +6,19 @@ from utils.format_tool_result import format_tool_result
 import time
 import datetime
 from voice.microphone import start_microphone
-from voice.speaker import speak
-from utils.fast_router import fast_router
+from voice.speaker import speak, prewarm
+from utils.fast_router import fast_router, APP_ALIASES
+import threading
+from tools.mac_control import PREWARM_TEMPLATES
 
 conversation_history = []
 short_term_history = []
 # cout = 0
+
+phrases = [tool.format(app=app) for tool in PREWARM_TEMPLATES for app in set(APP_ALIASES.values())]
+threading.Thread(target=prewarm, args=(phrases,), daemon=True).start()
+        
+
 
 while True:
     

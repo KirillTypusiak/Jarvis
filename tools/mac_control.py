@@ -2,6 +2,22 @@ import subprocess
 from utils.app_id_resolver import resolve_app
 import time
 
+OPENED = "{app} открыт."
+QUIT = "{app} завершён."
+FOCUSED = "Теперь вы в {app}."
+FULLSCREENED = "Приложение {app} раскрыто."
+WINDOW_OPENED = "Окно {app} открыто."
+WINDOW_CLOSED = "Окно {app} закрыто."
+
+FAIL_OPEN = "Не удалось открыть {app}."
+FAIL_QUIT = "Не удалось завершить {app}."
+FAIL_FOCUS = "Не удалось перевести вас в {app}."
+FAIL_FULLSCREEN = "Не удалось раскрыть {app}."
+FAIL_WINDOW_OPEN = "Не удалось открыть окно {app}."
+FAIL_WINDOW_CLOSE = "Не удалось закрыть окно {app}."
+
+PREWARM_TEMPLATES = [OPENED, QUIT, FOCUSED, FULLSCREENED, WINDOW_OPENED, WINDOW_CLOSED]
+
 def open_app(app_name):
     app_id = resolve_app(app_name=app_name)
     
@@ -37,13 +53,15 @@ def open_app(app_name):
     
     if result.returncode != 0:
         print(f"Ошибка открытия приложения: {result.stderr.strip()}")
-        return f"Ошибка открытия приложения: {result.stderr.strip()}"
+        return FAIL_OPEN.format(app=app_name)
     elif result.stdout.strip() == "no_windows":
-        return open_window(app_name)
+        open_window(app_name)
+        return OPENED.format(app=app_name)
     elif result.stdout.strip() == "success":
-        return f"{fullscreen_app(app_name)} {app_name} открыт."
+        fullscreen_app(app_name)
+        return OPENED.format(app=app_name)
 
-    return f"Ошибка открытия приложения: {result.stdout.strip()}"
+    return FAIL_OPEN.format(app=app_name)
     
 def quit_app(app_name):
     app_id = resolve_app(app_name=app_name)
@@ -53,10 +71,10 @@ def quit_app(app_name):
             text=True
         )
     if result.returncode == 0:
-        return f"{app_name} завершён."
+        return QUIT.format(app=app_name)
     else:
         print(f"Ошибка при завершении приложения: {result.stderr.strip()}")
-        return f"Ошибка при завершении приложения: {result.stderr.strip()}"
+        return FAIL_QUIT.format(app=app_name)
 
 
 def focus_app(app_name):
@@ -89,9 +107,11 @@ def focus_app(app_name):
     )
 
     if result.returncode != 0:
-        return f"Ошибка: {result.stderr.strip()}"
+        print(f"Ошибка: {result.stderr.strip()}")
+        return FAIL_FOCUS.format(app=app_name)
 
-    return result.stdout.strip()
+    return FOCUSED.format(app=app_name)
+
 
 def fullscreen_app(app_name):
     app_id = resolve_app(app_name=app_name)
@@ -135,10 +155,11 @@ def fullscreen_app(app_name):
         text=True,
     )
 
-    if result.returncode != 0:
-        return f"Ошибка: {result.stderr.strip()}"
+    if result.returncode != 0 or result.stdout.strip() != "success" and result.stdout.strip() != "already_fullscreen":
+        print(f"Ошибка: {result.stderr.strip()}")
+        return FAIL_FULLSCREEN.format(app=app_name)
 
-    return result.stdout.strip()
+    return FULLSCREENED.format(app=app_name)
 
 def open_window(app_name):
     app_id = resolve_app(app_name=app_name)
@@ -150,11 +171,13 @@ def open_window(app_name):
     )
 
     if result.returncode != 0:
-        return f"Ошибка: {result.stderr.strip()}"
+        print(f"Ошибка: {result.stderr.strip()}")
+        return FAIL_WINDOW_OPEN.format(app=app_name)
 
     time.sleep(0.8)
-
-    return fullscreen_app(app_name)
+    
+    fullscreen_app(app_name)
+    return WINDOW_OPENED.format(app=app_name)
 
 
 def close_window(app_name):
@@ -188,9 +211,11 @@ def close_window(app_name):
     '''
 
     result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
-    print(f"returncode={result.returncode}, stdout={result.stdout!r}, stderr={result.stderr!r}")
-    print(repr(f"{result.stdout.strip()} Ошибка при закрытии окна"))
-    return result.stdout.strip() if result.returncode == 0 else f"Ошибка при закрытии окна: {result.stderr.strip()}"
+    if result.returncode == 0 and result.stdout.strip() == "success":
+        return WINDOW_CLOSED.format(app=app_name)
+    else:
+        print(f"Ошибка при закрытии окна: {result.stderr.strip()}")
+        return FAIL_WINDOW_CLOSE.format(app=app_name)
 
 
 # open_window("Safari")
