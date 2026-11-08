@@ -1,78 +1,87 @@
-from ollama import chat
-import requests
-from tools.registry import system_prompt, user_profile, tools
+from pathlib import Path
+import sherpa_onnx
+import soundfile as sf
+import time
+
+MODEL_DIR = Path("models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8")
 
 
-messages = [
-    {
-        "role": "system",
-        "content": system_prompt
-    },
-    user_profile,
-    {
-        "role": "user",
-        "content": "привет"
-    }
-]
+start = time.perf_counter()
 
-def count_tokens(messages, tools=None):
-    r = chat(model="qwen3.5:4B", messages=messages, tools=tools or [],
-            think=False, options={"num_predict": 1, "num_ctx": 8192})
-    return r.prompt_eval_count
+print("\n========== PARAKEET V3 ==========")
 
-print(count_tokens(messages, tools))
-# response = requests.post(
-#     "http://localhost:11434/api/chat",
-#     json={
-#         "model": "qwen3.5:4B",
-#         "messages": messages,
-#         "think": False,
-#         "stream": False,
-#         "tools": tools,
-#         "options": {
-#             "num_predict": 1024
-#         }
-#     }
-# )
+recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+    encoder=str(MODEL_DIR / "encoder.int8.onnx"),
+    decoder=str(MODEL_DIR / "decoder.int8.onnx"),
+    joiner=str(MODEL_DIR / "joiner.int8.onnx"),
+    tokens=str(MODEL_DIR / "tokens.txt"),
+    num_threads=2,
+    provider="cpu",
+    model_type="nemo_transducer",
+)
 
-# data = response.json()
+print(f"Загрузка модели: {time.perf_counter() - start:.2f} сек")
 
-# cached = data.get("prompt_eval_cached_count", 0)
-# total = data["prompt_eval_count"]
+audio, sample_rate = sf.read(str(MODEL_DIR / "test_wavs" / "de.wav"), dtype="float32")
 
-# print("Всего prompt токенов:", total)
-# print("Из кэша:", cached)
-# print("Без кэша:", total - cached)
+duration = len(audio) / sample_rate
 
-# print("Общее время:", data["total_duration"] / 1_000_000_000)
-# print("Загрузка модели:", data["load_duration"] / 1_000_000_000)
-# print("Обработка prompt:", data["prompt_eval_duration"] / 1_000_000_000)
-# print("Генерация:", data["eval_duration"] / 1_000_000_000)
+stream = recognizer.create_stream()
+stream.accept_waveform(sample_rate, audio)
 
-# response = requests.post(
-#     "http://localhost:11434/api/chat",
-#     json={
-#         "model": "qwen3.5:4B",
-#         "messages": messages,
-#         "think": False,
-#         "stream": False,
-#         "tools": tools,
-#         "options": {
-#             "num_predict": 1024
-#         }
-#     }
-# )
+start = time.perf_counter()
+recognizer.decode_stream(stream)
 
-# data = response.json()
+elapsed = time.perf_counter() - start
 
-# cached = data.get("prompt_eval_cached_count", 0)
-# total = data["prompt_eval_count"]
+print("Распознано:", stream.result.text)
+print(f"Время STT: {elapsed:.3f} сек")
+print(f"RTF: {elapsed / duration:.3f}x")
 
-# print("Всего prompt токенов:", total)
-# print("Из кэша:", cached)
-# print("Без кэша:", total - cached)
+del stream
+del recognizer
 
-# print("Общее время:", data["total_duration"] / 1_000_000_000)
-# print("Загрузка модели:", data["load_duration"] / 1_000_000_000)
-# print("Обработка prompt:", data["prompt_eval_duration"] / 1_000_000_000)
-# print("Генерация:", data["eval_duration"] / 1_000_000_000)
+MODEL_DIR = Path("models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11")
+
+start = time.perf_counter()
+
+print("\n========== NEMOTRON 3.5 ==========")
+
+recognizer = sherpa_onnx.OnlineRecognizer.from_transducer(
+    encoder=str(MODEL_DIR / "encoder.int8.onnx"),
+    decoder=str(MODEL_DIR / "decoder.int8.onnx"),
+    joiner=str(MODEL_DIR / "joiner.int8.onnx"),
+    tokens=str(MODEL_DIR / "tokens.txt"),
+    num_threads=2,
+    provider="cpu",
+)
+
+print(f"Загрузка модели: {time.perf_counter() - start:.2f} сек")
+
+audio, sample_rate = sf.read(str(MODEL_DIR / "test_wavs" / "de.wav"), dtype="float32")
+
+duration = len(audio) / sample_rate
+
+print(f"Длительность аудио: {duration:.2f} сек")
+print(f"Частота: {sample_rate} Гц")
+
+stream = recognizer.create_stream()
+stream.set_option("language", "auto")
+
+stream.accept_waveform(sample_rate, audio)
+stream.input_finished()
+
+start = time.perf_counter()
+
+chunks = 0
+
+while recognizer.is_ready(stream):
+    recognizer.decode_stream(stream)
+    chunks += 1
+    elapsed = time.perf_counter() - start
+    
+result = recognizer.get_result(stream)
+print("Распознано:", result)
+print(f"Время STT: {elapsed:.3f} сек")
+print(f"Обработано фрагментов: {chunks}")
+print(f"RTF: {elapsed / duration:.3f}x")

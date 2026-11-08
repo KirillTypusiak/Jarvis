@@ -4,11 +4,11 @@ def build_conversation_memory(conversation_history: list) -> list:
     
     filtered_messages = []
     
-    budget = 15000
+    budget = 3500
     current_size = 0
     selected_turns = []
     
-    for turn in reversed(conversation_history):
+    for turn in reversed(conversation_history[-5:]):
         
         filtered_turn = []
         
@@ -28,13 +28,13 @@ def build_conversation_memory(conversation_history: list) -> list:
                     filtered_turn.append({
                         "role": "tool",
                         "tool_name": "web_open",
-                        "content": f"Источник: {content['url']}\n{content['summary']}"
+                        "content": f"{content.get('short') or content['content'][:300]}"
                     })
                 if content["role"] == "tool" and content["tool_name"] == "web_search":
                     filtered_turn.append({
                         "role": "tool",
                         "tool_name": "web_search",
-                        "content": f"{content['content']}"
+                        "content": f"{content.get('short') or content['content'][:300]}"
                     })
             elif isinstance(content, Message) and content.tool_calls is None:
                 dict1 = {"role": content.role, "content": content.content}
