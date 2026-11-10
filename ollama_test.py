@@ -1,87 +1,52 @@
-from pathlib import Path
-import sherpa_onnx
-import soundfile as sf
-import time
 
-MODEL_DIR = Path("models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8")
+# import soundfile as sf
+# from scipy.signal import resample_poly
+# from math import gcd
+# import sounddevice as sd
 
+# # audio = sd.rec(int(3 * 16000), samplerate=16000, channels=1, dtype="float32")
+# # sd.wait()
+# # sf.write("audio15.wav", audio, 16000)
 
-start = time.perf_counter()
+# vectors = []
 
-print("\n========== PARAKEET V3 ==========")
+# for i in range(4, 16):
+#     audio, sr = sf.read(f"voice/author_data/audio{i}.wav")
 
-recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
-    encoder=str(MODEL_DIR / "encoder.int8.onnx"),
-    decoder=str(MODEL_DIR / "decoder.int8.onnx"),
-    joiner=str(MODEL_DIR / "joiner.int8.onnx"),
-    tokens=str(MODEL_DIR / "tokens.txt"),
-    num_threads=2,
-    provider="cpu",
-    model_type="nemo_transducer",
-)
+#     if audio.ndim > 1:
+#         audio = audio.mean(axis=1)
 
-print(f"Загрузка модели: {time.perf_counter() - start:.2f} сек")
+#     if sr != 16000:
+#         divisor = gcd(16000, sr)
+#         audio = resample_poly(audio, 16000 // divisor, sr // divisor)
 
-audio, sample_rate = sf.read(str(MODEL_DIR / "test_wavs" / "de.wav"), dtype="float32")
-
-duration = len(audio) / sample_rate
-
-stream = recognizer.create_stream()
-stream.accept_waveform(sample_rate, audio)
-
-start = time.perf_counter()
-recognizer.decode_stream(stream)
-
-elapsed = time.perf_counter() - start
-
-print("Распознано:", stream.result.text)
-print(f"Время STT: {elapsed:.3f} сек")
-print(f"RTF: {elapsed / duration:.3f}x")
-
-del stream
-del recognizer
-
-MODEL_DIR = Path("models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11")
-
-start = time.perf_counter()
-
-print("\n========== NEMOTRON 3.5 ==========")
-
-recognizer = sherpa_onnx.OnlineRecognizer.from_transducer(
-    encoder=str(MODEL_DIR / "encoder.int8.onnx"),
-    decoder=str(MODEL_DIR / "decoder.int8.onnx"),
-    joiner=str(MODEL_DIR / "joiner.int8.onnx"),
-    tokens=str(MODEL_DIR / "tokens.txt"),
-    num_threads=2,
-    provider="cpu",
-)
-
-print(f"Загрузка модели: {time.perf_counter() - start:.2f} сек")
-
-audio, sample_rate = sf.read(str(MODEL_DIR / "test_wavs" / "de.wav"), dtype="float32")
-
-duration = len(audio) / sample_rate
-
-print(f"Длительность аудио: {duration:.2f} сек")
-print(f"Частота: {sample_rate} Гц")
-
-stream = recognizer.create_stream()
-stream.set_option("language", "auto")
-
-stream.accept_waveform(sample_rate, audio)
-stream.input_finished()
-
-start = time.perf_counter()
-
-chunks = 0
-
-while recognizer.is_ready(stream):
-    recognizer.decode_stream(stream)
-    chunks += 1
-    elapsed = time.perf_counter() - start
+#     vector = get_embedding(audio.astype("float32"), EXTRACTOR)
+#     vectors.append(vector)
+#     print(f"Загрузка audio{i}.wav, sr={sr}, shape={audio.shape}, dtype={audio.dtype}")
     
-result = recognizer.get_result(stream)
-print("Распознано:", result)
-print(f"Время STT: {elapsed:.3f} сек")
-print(f"Обработано фрагментов: {chunks}")
-print(f"RTF: {elapsed / duration:.3f}x")
+# profile = create_voice_profile(vectors)
+# save_voice_profile(profile)
+
+# # for i in range(13, 16):
+# #     audio, sr = sf.read(f"voice/author_data/audio{i}.wav")
+    
+#     if sr != 16000:
+#         divisor = gcd(16000, sr)
+#         audio = resample_poly(audio, 16000 // divisor, sr // divisor)
+        
+#     audio2, sr2 = sf.read("voice/author_data/audio12.wav")
+    
+#     if sr != 16000:
+#         divisor = gcd(16000, sr2)
+#         audio2 = resample_poly(audio2, 16000 // divisor, sr2 // divisor)
+        
+#     audio = audio.astype("float32")
+    
+#     audio2 = audio2.astype("float32")
+
+#     vector = get_embedding(audio, EXTRACTOR)
+
+#     vector2 = get_embedding(audio2, EXTRACTOR)
+#     # profile = load_voice_profile()
+
+#     print(f"Проверка audio{i}.wav и profile: {compare_voices(vector, vector2)}, sr={sr}, shape={audio.shape}, dtype={audio.dtype}\nBторые показатели: sr={sr2}, shape={audio2.shape}, dtype={audio2.dtype}")

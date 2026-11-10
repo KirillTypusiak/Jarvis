@@ -17,6 +17,7 @@ from utils.build_message import build_messages
 import re
 from rapidfuzz.fuzz import ratio
 from utils.starter import load_model
+from voice.user_verification import load_speaker_model, load_voice_profile
 
 conversation_history = []
 short_term_history = []
@@ -24,15 +25,17 @@ LIMIT_MESSAGE = 'Достигнут максимальный лимит вызо
 MAX_TOOL_CALLS = 5
 is_name_correct = False
 RECOGNIZER = load_model()
+EXTRACTOR = load_speaker_model()
+VOICE_PROFILE = load_voice_profile()
+
 
 phrases = [tool.format(app=app) for tool in PREWARM_TEMPLATES for app in set(APP_ALIASES.values())]
 threading.Thread(target=prewarm, args=(phrases,), daemon=True).start()
 
 try:
     while True:
-        request = start_microphone(recognizer=RECOGNIZER)
+        request = start_microphone(recognizer=RECOGNIZER, extractor=EXTRACTOR, voice_profile=VOICE_PROFILE)
         # request = input("\n\n\nEnter the request:\n\n\n")
-        
         
         print(request)
         

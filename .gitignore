@@ -13,6 +13,8 @@ models/
 
 # Audio
 audio.wav
+voice/voice_cache
+voice/author_data
 *.mp3
 
 # macOS

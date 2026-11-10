@@ -2,14 +2,34 @@ import sounddevice as sd
 from silero_vad import load_silero_vad
 import numpy
 import time
+import sys
 from collections import deque
 import torch
 from utils.starter import transcribe
+from voice.user_verification import verify_speaker
 
 silero_model = load_silero_vad(onnx=True)
 BLOCK_SEC = 512 / 16000
 SILENCE_SEC = 0.7
 SILENCE_BLOCKS = round(SILENCE_SEC / BLOCK_SEC)
+
+def open_microphone(device):
+    for attempt in range(3):
+        stream = None
+        try:
+            stream = sd.InputStream(samplerate=16000, channels=1, device=device, blocksize=512)
+            stream.start()
+            return stream
+        except sd.PortAudioError:
+            print(f"Попытка №{attempt+1}")
+            if stream is not None:
+                try:
+                    stream.close()
+                except sd.PortAudioError:
+                    pass
+            if attempt < 2:
+                time.sleep(2)
+    sys.exit(1)
 
 def find_input():
     for index, device in enumerate(sd.query_devices()):
@@ -19,7 +39,7 @@ def find_input():
     return sd.default.device[0]
 
 
-def start_microphone(recognizer):
+def start_microphone(recognizer,  extractor, voice_profile):
     device = find_input()
     print("слушаю")
     frames = []
@@ -28,8 +48,8 @@ def start_microphone(recognizer):
     
     silero_model.reset_states()
 
-    with sd.InputStream(samplerate=16000, channels=1, device=device, blocksize=512) as stream:
-        
+    stream = open_microphone(device)
+    try:
         tick = 0
         started = time.perf_counter()
         recording_started = None
@@ -98,6 +118,8 @@ def start_microphone(recognizer):
                 break
             
             t_break = time.perf_counter()
+    finally:
+        stream.close()
     
     print(f"самая длинная пауза внутри фразы: {longest_pause * 512 / 16000:.2f} с")
     
@@ -115,19 +137,29 @@ def start_microphone(recognizer):
         if speech_frames < 15:
             return ""
         
+        onnx_start = None
+        onnx_end = None
+        
         try:
+            print(f"Длительность аудио: {len(audio) / 16000:.2f} сек")
+            print(f"Размер аудио: {audio.shape}, dtype: {audio.dtype}")
+            if not verify_speaker(audio, extractor, voice_profile):
+                print("CAM++: чужой голос, команда отклонена")
+                return ""
             onnx_start = time.perf_counter()
             result = transcribe(audio=audio, recognizer=recognizer)
-            onnx_end = time.perf_counter()
+            # onnx_end = time.perf_counter()
             
             print("распознано:", result)
             return result
         except Exception as error:
             print(f"Ошибка распознавания {error}")
-            
         finally:
-            print(f"oжидание тишины: {t_break - last_speech}")
+            if last_speech is not None:
+                print(f"oжидание тишины: {t_break - last_speech}")
             print(f"Parakeet: {time.perf_counter() - onnx_start:.3f}")
-            print(f"всего от последнего слова: {onnx_end - last_speech}")
+            if last_speech is not None:
+                print(f"всего от последнего слова: {time.perf_counter() - last_speech}")
             
     return ""
+
