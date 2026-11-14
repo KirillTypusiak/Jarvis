@@ -22,7 +22,7 @@ def open_app(app_name):
     app_id = resolve_app(app_name=app_name)
     
     subprocess.run(
-            ["osascript", "-e", f'tell application id "{app_id}" to activate'],
+            ["open", "-b", app_id],
             check=True
         )
         
@@ -108,6 +108,12 @@ def focus_app(app_name):
 
     if result.returncode != 0:
         print(f"Ошибка: {result.stderr.strip()}")
+        print(
+            f"[focus_app] "
+            f"returncode={result.returncode}, "
+            f"stdout={result.stdout!r}, "
+            f"stderr={result.stderr!r}"
+        )
         return FAIL_FOCUS.format(app=app_name)
 
     return FOCUSED.format(app=app_name)
@@ -132,6 +138,8 @@ def fullscreen_app(app_name):
                 if value of attribute "AXFullScreen" of window 1 of p then
                     return "already_fullscreen"
                 end if
+            on error errMsg
+                return "fullscreen_check_error: " & errMsg
             end try
 
             set elementsList to entire contents of window 1 of p
@@ -155,11 +163,23 @@ def fullscreen_app(app_name):
         text=True,
     )
 
-    if result.returncode != 0 or result.stdout.strip() != "success" and result.stdout.strip() != "already_fullscreen":
-        print(f"Ошибка: {result.stderr.strip()}")
+    status = result.stdout.strip()
+
+    if result.returncode != 0:
+        print(f"Ошибка AppleScript: {result.stderr.strip()}")
         return FAIL_FULLSCREEN.format(app=app_name)
 
-    return FULLSCREENED.format(app=app_name)
+    if status == "fullscreen_button_not_found":
+        return FAIL_FULLSCREEN.format(app=app_name)
+
+    if status == "no_windows":
+        return "no_windows"
+
+    if status in ("success", "already_fullscreen"):
+        return FULLSCREENED.format(app=app_name)
+
+    print(f"Неизвестный статус fullscreen: {status!r}")
+    return FAIL_FULLSCREEN.format(app=app_name)
 
 def open_window(app_name):
     app_id = resolve_app(app_name=app_name)
@@ -172,6 +192,12 @@ def open_window(app_name):
 
     if result.returncode != 0:
         print(f"Ошибка: {result.stderr.strip()}")
+        print(
+            f"[open_window] "
+            f"returncode={result.returncode}, "
+            f"stdout={result.stdout!r}, "
+            f"stderr={result.stderr!r}"
+        )
         return FAIL_WINDOW_OPEN.format(app=app_name)
 
     time.sleep(0.8)
@@ -216,7 +242,47 @@ def close_window(app_name):
     else:
         print(f"Ошибка при закрытии окна: {result.stderr.strip()}")
         return FAIL_WINDOW_CLOSE.format(app=app_name)
+    
+def set_volume(action: str, level:int | None=10):
+    try:
+        if action.lower() == "set":
+            volume_requested = max(0, min(100, level))
+            subprocess.run(["osascript", "-e", f"set volume output volume {volume_requested}"], check=True)
+        
+        elif action.lower() == "up":
+            current_volume = subprocess.run(
+                ["osascript", "-e", "get output volume of (get volume settings)"],
+                check=True,
+                capture_output=True,
+                text=True)
+            volume_requested = int(current_volume.stdout.strip()) + level
+            volume_requested = max(0, min(100, volume_requested))
+            subprocess.run(["osascript", "-e", f"set volume output volume {volume_requested}"], check=True)
+            
+        elif action.lower() == "down":
+            current_volume = subprocess.run(
+                ["osascript", "-e", "get output volume of (get volume settings)"],
+                check=True,
+                capture_output=True,
+                text=True)
+            volume_requested = int(current_volume.stdout.strip()) - level
+            volume_requested = max(0, min(100, volume_requested))
+            subprocess.run(["osascript", "-e", f"set volume output volume {volume_requested}"], check=True)
+            
+        elif action.lower() == "mute":
+            subprocess.run(["osascript", "-e", "set volume output muted true"], check=True)
+            
+        elif action.lower() == "unmute":
+            subprocess.run(["osascript", "-e", "set volume output muted false"], check=True)
+            
+        else:
+            print(f"Команда {action} не валидная")
+            return f"Команда {action} не валидная"
+    
+    except Exception as err:
+        print(f"Ошибка при изменении звука: {err}")
+        return f"Ошибка при изменении звука: {err}"
 
+    print("Звук успешно изменен")
+    return "Звук успешно изменен"
 
-# open_window("Safari")
-# print(open_app("Safari"))

@@ -1,7 +1,7 @@
 from tools.web_search import web_search
 from tools.web_open import web_open
 from tools.long_memory_tool import memory
-from tools.mac_control import open_app, open_window, close_window, quit_app, focus_app, fullscreen_app
+from tools.mac_control import open_app, open_window, close_window, quit_app, focus_app, fullscreen_app, set_volume
 from tools.file_tools import open_folder, open_file, find_file, find_folder
 
 user_profile = {
@@ -99,17 +99,71 @@ tools = [
         "description": "Открывает файл в VS Code. Если вариантов несколько, вернёт список, выбранный номер передай в index.",
         "parameters": {"type": "object",
             "properties": {
-                "name": {"type": "string", "description": "Название файла."},
-                "index": {"type": "integer", "description": "Номер выбранного варианта."}},
-            "required": []}}},
-    {"type": "function", "function": {
+                "name": {
+                    "type": "string",
+                    "description": "Название файла."
+                },
+                "index": {
+                    "type": "integer",
+                    "description": "Номер выбранного варианта."
+                },
+                "in_workspace": {
+                    "type": "boolean",
+                    "description": "True при поиске в текущем проекте: «в этой папке», «в ней», «из проекта». Иначе False."
+                }
+            },
+            "required": []}
+        }
+    },
+    {
+    "type": "function",
+    "function": {
         "name": "open_folder",
-        "description": "Открывает папку в VS Code как рабочее пространство. Если вариантов несколько, вернёт список, выбранный номер передай в index.",
-        "parameters": {"type": "object",
+        "description": "Открывает папку в VS Code. При нескольких совпадениях возвращает список для выбора по index.",
+        "parameters": {
+            "type": "object",
             "properties": {
-                "name": {"type": "string", "description": "Название папки."},
-                "index": {"type": "integer", "description": "Номер выбранного варианта."}},
-            "required": ["name"]}}},
+                "name": {
+                    "type": "string",
+                    "description": "Имя папки для нового поиска. Не передавать при выборе по номеру."
+                },
+                "index": {
+                    "type": "integer",
+                    "description": "Номер из предыдущего списка: первая=1, вторая=2, третья=3. Передавать без name."
+                },
+                "in_workspace": {
+                    "type": "boolean",
+                    "description": "True — искать папку внутри текущего проекта. False — искать по всему Mac."
+                },
+                "set_as_workspace": {
+                    "type": "boolean",
+                    "description": "True — сделать папку текущим проектом. False — только открыть. Для вложенных папок False."
+                }
+            },
+            "required": []
+        }}
+    },
+    {
+    "type": "function",
+    "function": {
+        "name": "set_volume",
+        "description": "Управляет системной громкостью Mac: установить уровень, увеличить, уменьшить, выключить или включить звук.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["set", "up", "down", "mute", "unmute"],
+                    "description": "set — установить уровень; up/down — изменить; mute/unmute — выключить/включить звук."
+                },
+                "level": {
+                    "type": "integer",
+                    "description": "Для set — громкость 0–100. Для up/down — изменение в целых числовых пунктах, по умолчанию 10. Для mute/unmute не нужен."
+                }
+            },
+            "required": ["action"]
+        }}
+    }
 ]
 
 tool_functions = {
@@ -126,4 +180,5 @@ tool_functions = {
     # "find_folder": find_folder,
     "open_file": open_file,
     "open_folder": open_folder,
+    "set_volume": set_volume,
 }

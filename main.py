@@ -14,7 +14,6 @@ from voice.speaker import speak, prewarm
 from utils.fast_router import fast_router, APP_ALIASES
 import threading
 from utils.build_message import build_messages
-import re
 from rapidfuzz.fuzz import ratio
 from utils.starter import load_model
 from voice.user_verification import load_speaker_model, load_voice_profile
@@ -34,8 +33,8 @@ threading.Thread(target=prewarm, args=(phrases,), daemon=True).start()
 
 try:
     while True:
-        request = start_microphone(recognizer=RECOGNIZER, extractor=EXTRACTOR, voice_profile=VOICE_PROFILE)
-        # request = input("\n\n\nEnter the request:\n\n\n")
+        # request = start_microphone(recognizer=RECOGNIZER, extractor=EXTRACTOR, voice_profile=VOICE_PROFILE)
+        request = input("\n\n\nEnter the request:\n\n\n")
         
         print(request)
         
@@ -113,6 +112,8 @@ try:
         
         context.append(response.message)
         count = 0
+        
+        waiting_for_selection = False
 
         while response.message.tool_calls and count < MAX_TOOL_CALLS:
 
@@ -121,11 +122,24 @@ try:
                     break
                 
                 tool_result = execute_tool_call(tool_call)
+                
+                tool_result_copy = {
+                    key: value
+                    for key, value in tool_result.items()
+                    if key != "selection_required"
+                } 
 
-                context.append(tool_result)
+                context.append(tool_result_copy)
 
                 print(f"Tool: {tool_call.function.name}")
                 count += 1
+                
+                if tool_result.get("selection_required"):
+                    waiting_for_selection = True
+                    break
+                
+            if waiting_for_selection:
+                break
                 
             if count >= MAX_TOOL_CALLS:
                 break
@@ -143,12 +157,22 @@ try:
             print_stats(response, "Следующий Qwen", started=start)
 
             context.append(response.message)
+            
+        if waiting_for_selection:
+            selection_message = tool_result["content"]
+            print(selection_message)
+            speak(f"Сэр, найдено несколько файлов. Выберите нужный номер.")
+            context.append(Message(role="assistant", content=selection_message))
+            conversation_history.append(context)
+            if len(conversation_history) > 15:
+                conversation_history.pop(0)
+            continue
         
         if response is None:
             speak("Не удалось обработать ваш запрос, сэр.")
             continue
 
-        if response.message.tool_calls and count >= 5:
+        if response.message.tool_calls and count >= MAX_TOOL_CALLS:
 
             messages = build_messages(
                     short_memory, 

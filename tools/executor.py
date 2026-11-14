@@ -5,7 +5,12 @@ def execute_tool_call(tool_call):
     try:
         function = tool_functions[tool_call.function.name]
         arguments = tool_call.function.arguments
+        print(f"Вызван инструмент: {tool_call.function.name} С аргументами: {tool_call.function.arguments}")
         result = function(**arguments)
+        selection_required = (
+            isinstance(result, dict)
+            and result.get("status") == "selection_required"
+        )
         
         if tool_call.function.name == "web_search":
             print("\n--- WEB SEARCH RESULT ---")
@@ -36,6 +41,9 @@ def execute_tool_call(tool_call):
             url = arguments.get("url", "")
             text = tool_result["content"]
             tool_result["short"] = f"{url}: {text[:250]}"
+            
+        if selection_required:
+            tool_result["selection_required"] = True
         
         return tool_result
             
