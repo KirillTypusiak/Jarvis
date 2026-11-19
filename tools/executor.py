@@ -1,11 +1,36 @@
 from utils.format_tool_result import format_tool_result
 from tools.registry import tool_functions
+from utils.browser_intent import is_browser_intent
 
-def execute_tool_call(tool_call):
+def execute_tool_call(tool_call, user_request, trusted_urls: set):
     try:
         function = tool_functions[tool_call.function.name]
         arguments = tool_call.function.arguments
         print(f"Вызван инструмент: {tool_call.function.name} С аргументами: {tool_call.function.arguments}")
+        
+        if is_browser_intent(user_request) and tool_call.function.name == "web_open":
+            return {
+                "role": "tool",
+                "tool_name": "web_open",
+                "content": (
+                    "Ссылка отсутствует в результатах поиска. "
+                    "Используй точный URL из web_search, не изменяя его. "
+                    "Если поиск ещё не выполнялся, сначала выполни его."
+                )
+            }
+        
+        print(trusted_urls)
+        if tool_call.function.name == "open_url":
+            url = arguments.get("url")
+            if url not in trusted_urls:
+                return {
+                "role": "tool",
+                "tool_name": "open_url",
+                "content": (
+                    "Страница НЕ открыта. URL отсутствует среди разрешённых ссылок. Выполни поиск и повтори попытку."
+                )
+            }
+        
         result = function(**arguments)
         selection_required = (
             isinstance(result, dict)
@@ -13,6 +38,11 @@ def execute_tool_call(tool_call):
         )
         
         if tool_call.function.name == "web_search":
+            if isinstance(result, list):
+                for element in result:
+                    url = element.get("url")
+                    if url:
+                        trusted_urls.add(url)
             print("\n--- WEB SEARCH RESULT ---")
             print(result)
 
@@ -56,3 +86,4 @@ def execute_tool_call(tool_call):
         }
         print(err)
         return tool_result
+    

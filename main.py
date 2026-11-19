@@ -1,4 +1,5 @@
 from ollama import Message
+import re
 from tools.registry import tools
 from tools.mac_control import PREWARM_TEMPLATES
 from tools.executor import execute_tool_call
@@ -7,6 +8,7 @@ from utils.create_summary import create_summary
 from utils.stats import print_stats
 from utils.llm import safe_chat
 from utils.unload_model import unload_model
+from utils.browser_intent import is_browser_intent
 import time
 import datetime
 from voice.microphone import start_microphone
@@ -27,7 +29,7 @@ RECOGNIZER = load_model()
 EXTRACTOR = load_speaker_model()
 VOICE_PROFILE = load_voice_profile()
 
-
+trusted_urls = set()
 phrases = [tool.format(app=app) for tool in PREWARM_TEMPLATES for app in set(APP_ALIASES.values())]
 threading.Thread(target=prewarm, args=(phrases,), daemon=True).start()
 
@@ -99,11 +101,19 @@ try:
         
         print("Символов в messages:", sum(len(str(message)) for message in messages))
         
+        available_tools = tools.copy()
+        if is_browser_intent(request):
+            for tool in tools:
+                if tool["function"]["name"] == "web_open":
+                    available_tools.remove(tool)
+                    
+        trusted_urls.update(re.findall(r'https?://[^\s<>"\']+', request))
+        
         print(f"ПЕРВЫЙ ЧАТ: {[m["role"] if isinstance(m, dict) else m.role for m in messages]}")
         
         start = time.perf_counter()
         
-        response = safe_chat(messages, tools, num_predict=1024)
+        response = safe_chat(messages, available_tools, num_predict=1024)
         if response is None:
             speak("Не удалось обработать ваш запрос, сэр.")
             continue
@@ -121,7 +131,7 @@ try:
                 if count >= MAX_TOOL_CALLS:
                     break
                 
-                tool_result = execute_tool_call(tool_call)
+                tool_result = execute_tool_call(tool_call, request, trusted_urls)
                 
                 tool_result_copy = {
                     key: value
@@ -150,7 +160,7 @@ try:
 
             start = time.perf_counter()
 
-            response = safe_chat(messages, tools, num_predict = -1)
+            response = safe_chat(messages, available_tools, num_predict = -1)
             if response is None:
                 break
             

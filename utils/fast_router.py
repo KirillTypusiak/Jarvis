@@ -2,6 +2,7 @@ import datetime
 import re
 from rapidfuzz.fuzz import ratio
 from tools.mac_control import quit_app, open_window, open_app, close_window, fullscreen_app, focus_app, set_volume
+from tools.open_url import open_url
 
 APP_ALIASES = {
     "сафари" : "Safari",
@@ -53,9 +54,55 @@ VOLUME_COMMANDS = {
     "поставь звук на": "set",
 }
 
+URL_ALIASES = {
+    "youtube": "https://www.youtube.com/",
+    "ютуб": "https://www.youtube.com/",
+    "quizlet": "https://quizlet.com/latest",
+    "квизлет": "https://quizlet.com/latest",
+    "github": "https://github.com/",
+    "гитхаб": "https://github.com/",
+    "youtube music": "https://music.youtube.com/",
+    "ютуб музыка": "https://music.youtube.com/",
+    "музыка": "https://music.youtube.com/",
+    "translater": "https://www.deepl.com/en?tab=translate-text",
+    "переводчик": "https://www.deepl.com/en?tab=translate-text",
+    "classroom": "https://classroom.google.com/u/0/h/st?hl=ru",
+    "класрум": "https://classroom.google.com/u/0/h/st?hl=ru",
+    "claude": "https://claude.ai/new",
+    "клод": "https://claude.ai/new",
+}
+
 TIME_PHRASES = {"сколько времени", "который час"}
 
 FORBIDDEN = {"папку", "файл", "каталог", "проект", "и", "потом", "затем", "после", "его", "ее", "это"}
+
+URL_COMMANDS = {"открой сайт", "зайди на", "открой", "запусти сайт"}
+
+def handle_url(phrase: str):
+    command_found = False
+    best_ratio = 0
+    url = None
+    phrase = phrase.strip(",.!?").lower()
+    for command in sorted(URL_COMMANDS, key=len, reverse=True):
+        if phrase.startswith(command + " "):
+            phrase = phrase[len(command):].strip()
+            command_found = True
+            break
+    if not command_found:
+        return None
+    for url_key, url_value in URL_ALIASES.items():
+        chance = ratio(phrase, url_key)
+        if chance > best_ratio:
+            best_ratio = chance
+            url = url_value
+    if best_ratio < 85:
+        return None
+    try:
+        return open_url(url)
+    except Exception as err:
+        print(f"Ошибка в быстрйо команде при открытии сайта: {err}")
+        return f"Ошибка в быстрйо команде при открытии сайта: {err}"
+    
 
 def handle_volume(phrase):
     mode = None
@@ -103,6 +150,10 @@ def fast_router(text: str) -> str|None:
         if volume_result is not None:
             return volume_result
         
+        url_result = handle_url(phrase)
+        if url_result is not None:
+            return url_result
+        
         for command in sorted(COMMANDS, key=len, reverse=True):
             if phrase.startswith(command + " "):
                 rest = phrase[len(command):].strip()
@@ -118,7 +169,7 @@ def fast_router(text: str) -> str|None:
                     if best_ratio >= 85:
                         app = APP_ALIASES[best_key]
                     else:
-                        return None
+                        continue
                 try:
                     return COMMANDS[command](app)
                 except Exception as err:
