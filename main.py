@@ -6,7 +6,7 @@ from tools.executor import execute_tool_call
 from utils.conversation_memory import build_conversation_memory
 from utils.create_summary import create_summary
 from utils.stats import print_stats
-from utils.llm import safe_chat
+from llm.ollama_chat import safe_chat
 from utils.unload_model import unload_model
 from utils.browser_intent import is_browser_intent
 import time
