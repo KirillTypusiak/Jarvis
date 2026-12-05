@@ -1,17 +1,15 @@
 import time
+from llm.models import LLMResponse
 
-def print_stats(response, label, started):
-    print("\n--- OLLAMA STATS ---")
-    print("prompt_eval_count:", response.prompt_eval_count)
-    print("eval_count:", response.eval_count)
+
+def print_stats(response: LLMResponse, label, started):
+    elapsed = time.perf_counter() - started
+
+    print("\n--- LLM STATS ---")
+    print("provider:", response.provider)
+    print("model:", response.model)
+    print("prompt_tokens:", response.prompt_tokens)
+    print("completion_tokens:", response.completion_tokens)
     print("done_reason:", response.done_reason)
-    print(
-        "prompt_eval_sec:",
-        round(response.prompt_eval_duration / 1_000_000_000, 2)
-    )
-    print(
-        "eval_sec:",
-        round(response.eval_duration / 1_000_000_000, 2)
-    )
-    
-    print(f"\n\n{label}: {time.perf_counter() - started:.2f} сек.\n\n")
+
+    print(f"\n{label}: {elapsed:.2f} сек.\n")

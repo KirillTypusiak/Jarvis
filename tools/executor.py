@@ -12,6 +12,7 @@ def execute_tool_call(tool_call, user_request, trusted_urls: set):
             return {
                 "role": "tool",
                 "tool_name": "web_open",
+                "tool_call_id": tool_call.id,
                 "content": (
                     "Ссылка отсутствует в результатах поиска. "
                     "Используй точный URL из web_search, не изменяя его. "
@@ -26,6 +27,7 @@ def execute_tool_call(tool_call, user_request, trusted_urls: set):
                 return {
                 "role": "tool",
                 "tool_name": "open_url",
+                "tool_call_id": tool_call.id,
                 "content": (
                     "Страница НЕ открыта. URL отсутствует среди разрешённых ссылок. Выполни поиск и повтори попытку."
                 )
@@ -59,6 +61,7 @@ def execute_tool_call(tool_call, user_request, trusted_urls: set):
             "role": "tool",
             "tool_name": tool_call.function.name,
             "content": result,
+            "tool_call_id": tool_call.id,
         }
         
         if tool_call.function.name == "web_open" and len(result) > 1500:
@@ -82,6 +85,7 @@ def execute_tool_call(tool_call, user_request, trusted_urls: set):
         tool_result = {
             "role": "tool",
             "tool_name": tool_call.function.name,
+            "tool_call_id": tool_call.id,
             "content": f"Ошибка при выполнении инструмента {tool_call.function.name}: {err}"
         }
         print(err)

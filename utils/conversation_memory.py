@@ -1,4 +1,4 @@
-from ollama import Message
+from llm.models import Message
 
 def build_conversation_memory(conversation_history: list) -> list:
     
@@ -16,31 +16,32 @@ def build_conversation_memory(conversation_history: list) -> list:
             if isinstance(content, dict):
                 if content["role"] == "user":
                     filtered_turn.append(content)
-                if content["role"] == "tool" and content["tool_name"] in ["open_folder", "open_file"]:
-                    filtered_turn.append(content)
-                if content["role"] == "tool" and content["tool_name"] == "memory":
+                if content["role"] == "tool":
+                    tool_name = str(content["tool_name"])
+                    
+                    if content["tool_name"] in ["open_folder", "open_file"]:
+                        result_text = content["content"]
+                    
+                    elif content["tool_name"] == "memory":
+                        result_text = content["content"]
+                        
+                    elif content["tool_name"] in ["web_open", "web_search"]:
+                        result_text = content.get('short') or content["content"][:300]
+                        
+                    else:
+                        continue
+                    
                     filtered_turn.append({
-                        "role": "tool",
-                        "tool_name": "memory",
-                        "content": "Долговременная память была обновлена."
+                        "role": "assistant",
+                        "content": f"[Результат {tool_name}]: {result_text}"
                     })
-                if content["role"] == "tool" and content["tool_name"] == "web_open":
-                    filtered_turn.append({
-                        "role": "tool",
-                        "tool_name": "web_open",
-                        "content": f"{content.get('short') or content['content'][:300]}"
-                    })
-                if content["role"] == "tool" and content["tool_name"] == "web_search":
-                    filtered_turn.append({
-                        "role": "tool",
-                        "tool_name": "web_search",
-                        "content": f"{content.get('short') or content['content'][:300]}"
-                    })
-            elif isinstance(content, Message) and content.tool_calls is None:
+                    
+            elif isinstance(content, Message) and len(content.tool_calls) == 0:
                 dict1 = {"role": content.role, "content": content.content}
                 filtered_turn.append(dict1)
             else:
                 continue
+            
             
         turn_size = len(str(filtered_turn))
             

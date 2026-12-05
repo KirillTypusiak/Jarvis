@@ -1,4 +1,5 @@
-from ollama import Message
+from llm.models import Message
+from llm.manager import safe_chat
 import re
 from tools.registry import tools
 from tools.mac_control import PREWARM_TEMPLATES
@@ -6,7 +7,6 @@ from tools.executor import execute_tool_call
 from utils.conversation_memory import build_conversation_memory
 from utils.create_summary import create_summary
 from utils.stats import print_stats
-from llm.ollama_chat import safe_chat
 from utils.unload_model import unload_model
 from utils.browser_intent import is_browser_intent
 import time
@@ -124,14 +124,34 @@ try:
         count = 0
         
         waiting_for_selection = False
+        selection_message = ""
 
         while response.message.tool_calls and count < MAX_TOOL_CALLS:
 
             for tool_call in response.message.tool_calls:
                 if count >= MAX_TOOL_CALLS:
-                    break
+                    tool_result = {
+                        "role": "tool",
+                        "tool_name": tool_call.function.name,
+                        "tool_call_id": tool_call.id,
+                        "content": "Инструмент не выполнен: достигнут лимит вызовов."
+                    }
+                    
+                elif waiting_for_selection:
+                    tool_result = {
+                        "role": "tool",
+                        "tool_name": tool_call.function.name,
+                        "tool_call_id": tool_call.id,
+                        "content": "Инструмент не выполнен: ожидается выбор пользователя."
+                    }
                 
-                tool_result = execute_tool_call(tool_call, request, trusted_urls)
+                else:
+                    tool_result = execute_tool_call(tool_call, request, trusted_urls)
+                    print(f"Tool: {tool_call.function.name}")
+                    count += 1
+                    if tool_result.get("selection_required"):
+                        waiting_for_selection = True
+                        selection_message = tool_result["content"]
                 
                 tool_result_copy = {
                     key: value
@@ -140,13 +160,7 @@ try:
                 } 
 
                 context.append(tool_result_copy)
-
-                print(f"Tool: {tool_call.function.name}")
-                count += 1
                 
-                if tool_result.get("selection_required"):
-                    waiting_for_selection = True
-                    break
                 
             if waiting_for_selection:
                 break
@@ -169,7 +183,6 @@ try:
             context.append(response.message)
             
         if waiting_for_selection:
-            selection_message = tool_result["content"]
             print(selection_message)
             speak(f"Сэр, найдено несколько файлов. Выберите нужный номер.")
             context.append(Message(role="assistant", content=selection_message))
