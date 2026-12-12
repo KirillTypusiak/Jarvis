@@ -1,0 +1,21 @@
+{
+    "groq": {
+        "base_url": "https://api.groq.com/openai/v1",
+        "models": [
+            {
+                "id": "openai/gpt-oss-120b",
+                "priority": 10,
+                "timeout": 8.0,
+                "supports_tools": true,
+                "supports_streaming": true
+            },
+            {
+                "id": "openai/gpt-oss-20b",
+                "priority": 20,
+                "timeout": 8.0,
+                "supports_tools": true,
+                "supports_streaming": true
+            }
+        ]
+    }
+}
