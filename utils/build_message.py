@@ -1,10 +1,10 @@
-from tools.registry import user_profile, system_prompt
+from tools.registry import user_profile, system_prompt_ollama, system_prompt_cloud
 
 def build_messages(short_memory, conversation_memory, context, extra_system=None):
     message = [
         {
             "role": "system",
-            "content": system_prompt
+            "content": system_prompt_ollama
         },
         user_profile,
     ]

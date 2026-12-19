@@ -3,6 +3,7 @@ from openai import OpenAI, RateLimitError, APIConnectionError, InternalServerErr
 from llm.config import ModelRoute, load_routes
 from llm.cloud_chat import create_client, cloud_chat
 from llm.models import LLMResponse
+from tools.registry import system_prompt_ollama, system_prompt_cloud
 
 class ModelManager:
     def __init__(self):
@@ -36,7 +37,17 @@ class ModelManager:
                 continue
             
             client = self.get_client(route)
+            
+            messages = messages.copy()
+            messages[0] = {
+                "role": "system",
+                "content": system_prompt_ollama if route.provider == "ollama" else system_prompt_cloud
+            }
+            
             try:
+                print("PROMPT PROVIDER:", route.provider)
+                print("SYSTEM PROMPT:", messages[0]["content"][:100])
+                
                 return cloud_chat(
                     client=client,
                     route=route,

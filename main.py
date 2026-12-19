@@ -1,5 +1,5 @@
 from llm.models import Message
-from llm.manager import safe_chat
+from llm.manager import ModelManager
 import re
 from tools.registry import tools
 from tools.mac_control import PREWARM_TEMPLATES
@@ -19,6 +19,8 @@ from utils.build_message import build_messages
 from rapidfuzz.fuzz import ratio
 from utils.starter import load_model
 from voice.user_verification import load_speaker_model, load_voice_profile
+
+model_manager = ModelManager()
 
 conversation_history = []
 short_term_history = []
@@ -113,7 +115,7 @@ try:
         
         start = time.perf_counter()
         
-        response = safe_chat(messages, available_tools, num_predict=1024)
+        response = model_manager.chat(messages, available_tools, num_predict=512)
         if response is None:
             speak("Не удалось обработать ваш запрос, сэр.")
             continue
@@ -168,13 +170,13 @@ try:
             if count >= MAX_TOOL_CALLS:
                 break
 
-            messages = build_messages(short_memory, conversation_memory, context)
+            messages = build_messages(short_memory, conversation_memory, context,)
             
             print(f"ВТОРОЙ ЧАТ: {[m["role"] if isinstance(m, dict) else m.role for m in messages]}")
 
             start = time.perf_counter()
 
-            response = safe_chat(messages, available_tools, num_predict = -1)
+            response = model_manager.chat(messages, available_tools, num_predict = 1024)
             if response is None:
                 break
             
@@ -206,7 +208,7 @@ try:
                 
             start = time.perf_counter()
             
-            response = safe_chat(messages, tools=[], num_predict=-1)
+            response = model_manager.chat(messages, tools=[], num_predict=1024)
             
             if response is None:
                 speak("Не удалось обработать ваш запрос, сэр.")
